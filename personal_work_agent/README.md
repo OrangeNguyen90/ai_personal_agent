@@ -1,5 +1,7 @@
 # Personal Work Agent — PostgreSQL Local
 
+Module tài liệu mới và trạng thái nghiệm thu: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Chưa triển khai production LAN. Chỉ migrate sau khi sao lưu và kiểm tra migration; không chạy `ollama pull` khi vận hành offline.
+
 ## Cài đặt Windows
 1. Cài PostgreSQL và tạo role `agent_user`, database `personal_agent_db` thuộc role này.
 2. `python -m venv venv` và `venv\Scripts\activate`

@@ -1,0 +1,9 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<div class="card" role="alert">
+  <h1>Chưa tải được tài liệu</h1>
+  <p>Chỉ được tải tối đa {{ limit }} tệp mỗi lần. Hãy chia tài liệu thành nhiều lượt tải.</p>
+  <p>Chưa có tệp nào trong lượt này được lưu vào kho tài liệu.</p>
+  <a href="{% url 'documents' %}">Quay lại và chọn tệp</a>
+</div>
+{% endblock %}

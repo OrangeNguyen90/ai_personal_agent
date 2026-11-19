@@ -1,0 +1,10 @@
+{% extends 'dashboard/base.html' %}{% block content %}
+<h1>Quản lý tài liệu</h1>
+<div class="card"><form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button>Tải lên</button></form>
+<p>PDF, DOCX, XLSX, TXT, JPG, JPEG, PNG. Tối đa 10 MB/tệp, 10 tệp/lần. OCR chạy local với tiếng Việt và tiếng Anh.</p></div>
+<div class="card"><form method="get"><input name="q" value="{{ query }}" placeholder="Tìm tên, danh mục hoặc nội dung"><label>Định dạng <select name="type"><option value="">Tất cả</option><option>.pdf</option><option>.docx</option><option>.xlsx</option><option>.txt</option><option>.png</option><option>.jpg</option><option>.jpeg</option></select></label><button>Tìm kiếm</button></form>
+<form method="get"><input type="hidden" name="q" value="{{ query }}"><input type="hidden" name="type" value="{{ request.GET.type }}"><label>Người tải<input name="uploader" value="{{ request.GET.uploader }}"></label><label>Từ ngày<input type="date" name="from" value="{{ request.GET.from }}"></label><label>Đến ngày<input type="date" name="to" value="{{ request.GET.to }}"></label><button>Lọc</button></form>
+<p><a href="{% url 'legacy_documents' %}">Danh sách tài liệu cũ</a></p>
+<table><tr><th>Tên</th><th>Danh mục</th><th>Ngày tạo</th></tr>{% for doc in page_obj %}<tr><td><a href="{% url 'document_detail' doc.pk %}">{{ doc.title }}</a></td><td>{{ doc.category }}</td><td>{{ doc.created_at }}</td></tr>{% empty %}<tr><td>Không có tài liệu.</td></tr>{% endfor %}</table>
+{% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}&{{ filters }}">Trước</a>{% endif %} Trang {{ page_obj.number }}/{{ page_obj.paginator.num_pages }} {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}&{{ filters }}">Sau</a>{% endif %}</div>
+{% endblock %}

@@ -1,4 +1,4 @@
-import os
+﻿import os
 from dotenv import load_dotenv
 from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -24,3 +24,13 @@ LOGIN_REDIRECT_URL='dashboard'
 LOGOUT_REDIRECT_URL='login'
 SESSION_COOKIE_HTTPONLY=True
 CSRF_COOKIE_HTTPONLY=True
+INSTALLED_APPS += ['documents']
+MIDDLEWARE.insert(MIDDLEWARE.index('django.middleware.csrf.CsrfViewMiddleware'),
+                  'documents.middleware.UploadLimitMiddleware')
+MEDIA_ROOT = BASE_DIR / 'private_documents'
+DOCUMENT_MAX_BYTES = 10_000_000
+DATA_UPLOAD_MAX_NUMBER_FILES = 10
+DATA_UPLOAD_MAX_MEMORY_SIZE = 3_000_000
+FILE_UPLOAD_MAX_MEMORY_SIZE = 1_000_000
+TESSERACT_CMD = os.getenv('TESSERACT_CMD', '')
+DOCUMENT_IMPORT_ROOTS = [p for p in os.getenv('DOCUMENT_IMPORT_ROOTS', '').split(';') if p]

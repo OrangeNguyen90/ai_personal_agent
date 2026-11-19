@@ -6,3 +6,9 @@ data/*.db
 workspace/*
 !workspace/.gitkeep
 .env
+.env.*
+!.env.example
+private_documents/
+backups/
+*.log
+.pytest_cache/

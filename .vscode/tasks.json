@@ -1,0 +1,18 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Personal Work Agent: localhost",
+			"type": "shell",
+			"command": "E:/Project/personal_work_agent/venv/Scripts/python.exe",
+			"args": [
+				"E:/Project/personal_work_agent/personal_work_agent/manage.py",
+				"runserver",
+				"127.0.0.1:8000",
+				"--settings=webconfig.settings"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}
