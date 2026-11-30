@@ -1,7 +1,7 @@
 {% extends 'dashboard/base.html' %}{% block content %}
 <h1>Quản lý tài liệu</h1>
 <div class="card"><form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button>Tải lên</button></form>
-<p>PDF, DOCX, XLSX, TXT, JPG, JPEG, PNG. Tối đa 10 MB/tệp, 10 tệp/lần. OCR chạy local với tiếng Việt và tiếng Anh.</p></div>
+<p>Nội dung được xử lý trên máy chủ. Với PDF scan và ảnh, máy chủ cần cài Tesseract OCR có gói ngôn ngữ tiếng Việt và tiếng Anh.</p></div>
 <div class="card"><form method="get"><input name="q" value="{{ query }}" placeholder="Tìm tên, danh mục hoặc nội dung"><label>Định dạng <select name="type"><option value="">Tất cả</option><option>.pdf</option><option>.docx</option><option>.xlsx</option><option>.txt</option><option>.png</option><option>.jpg</option><option>.jpeg</option></select></label><button>Tìm kiếm</button></form>
 <form method="get"><input type="hidden" name="q" value="{{ query }}"><input type="hidden" name="type" value="{{ request.GET.type }}"><label>Người tải<input name="uploader" value="{{ request.GET.uploader }}"></label><label>Từ ngày<input type="date" name="from" value="{{ request.GET.from }}"></label><label>Đến ngày<input type="date" name="to" value="{{ request.GET.to }}"></label><button>Lọc</button></form>
 <p><a href="{% url 'legacy_documents' %}">Danh sách tài liệu cũ</a></p>

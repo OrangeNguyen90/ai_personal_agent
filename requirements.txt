@@ -9,3 +9,5 @@ python-dotenv>=1.0
 Pillow>=11
 pytesseract>=0.3.13
 pypdfium2>=4.30
+django-otp>=1.6,<2
+waitress>=3,<4

@@ -9,6 +9,8 @@ from .models import Document, DocumentVersion, DocumentPage, DocumentAuditLog
 
 
 def ingest(upload, user, document=None):
+    from dashboard.ownership import require_actor
+    require_actor(user)
     ext = validate_file(upload)
     digest = hashlib.sha256()
     for block in upload.chunks():

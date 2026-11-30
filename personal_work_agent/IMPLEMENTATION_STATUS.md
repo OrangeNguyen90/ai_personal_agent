@@ -1,71 +1,48 @@
-# Tiến độ Personal Work Agent — 30/10/2026
+# Tiến độ triển khai Personal Work Agent
 
-## Khảo sát
+Cập nhật: 30/11/2026. Phạm vi làm tiếp theo là hoàn thiện lớp bảo vệ nhiều tài khoản và chuẩn bị pilot LAN 20–30 máy trạm. Nguồn audit ban đầu ở [SYSTEM_AUDIT](../docs/SYSTEM_AUDIT.md), threat model ở [THREAT_MODEL](../docs/THREAT_MODEL.md), vận hành ở [LAN_DEPLOYMENT](../docs/LAN_DEPLOYMENT.md).
 
-Đã đọc mã Python, migration, template và requirements trước khi sửa. Django 5.2.18 chạy trên Python **3.12.8**, khác mô tả 3.11. PostgreSQL có cài đặt major 17, chưa xác minh minor version. Module cũ chỉ lưu tên/người tải; không có OCR, phiên bản, phê duyệt, RAG hay tests. Task/memory dùng bảng SQL chung. Giao diện dùng CSS local.
+## Đã triển khai
 
-## Đã triển khai và kiểm thử
+- Task, memory, dashboard, chat history, tools và API đọc/ghi theo user đăng nhập; kiểm tra owner ở service, không nhận owner ID từ request. Superuser không tự động xem task/memory/chat/tài liệu của người khác.
+- RLS PostgreSQL transaction-local trên Task, UserMemory, UserPreference, ChatMessage và bảng UploadedDocument kế thừa. `FORCE ROW LEVEL SECURITY` đặt trong migration; runtime phải khác table owner, không superuser/BYPASSRLS và không được đọc bảng cách ly.
+- Migration cách ly bản sao legacy task/memory; không tự đoán chủ sở hữu và không thay dữ liệu nguồn. Lệnh review mặc định preview, `--apply` cần reviewer permission, tài khoản owner hoạt động, evidence và audit.
+- API JSON task/memory/history dùng Django session + CSRF, kiểm tra dữ liệu và chặn IDOR/owner spoof. HTML escape nội dung; response riêng có `no-store` và request ID.
+- Login throttle database dùng chung qua nhiều Django processes, sự kiện login/logout/audit metadata, MFA TOTP bắt buộc cho staff/superuser và quyền review/audit, thu hồi session version. TOTP chỉ enroll tại console server; không đăng ký thiết bị bằng endpoint web.
+- Không còn đăng ký ChatMessage/UploadedDocument trong Django admin. Admin vận hành tài khoản/nhóm và xem audit metadata theo permission; không có trang đọc chat riêng.
+- Cấu hình production fail-closed cho secret/hosts/CSRF origin khi `DJANGO_DEBUG=0`, cookie Secure, proxy HTTPS tùy chọn; Waitress được thêm vào requirements. Hướng dẫn tạo role, migrate, check runtime, MFA, reverse proxy HTTPS và sizing LAN đã viết.
+- Form tài liệu lấy giới hạn số tệp/kích thước từ settings hiện hành, từ chối form rỗng và đồng bộ nội dung trợ giúp. Giữ parser, ACL, versioning, review và download của Documents.
 
-- Upload tối đa 10 tệp/lần, 10 MB/tệp; whitelist, kiểm tra chữ ký PDF/ảnh, cấu trúc Office, giới hạn giải nén và từ chối macro/đối tượng nhúng Office.
-- SHA-256, trùng theo chủ sở hữu, bản gốc bất biến, phiên bản tăng dần.
-- Parser thật: TXT UTF-8, PDF text, DOCX, XLSX. DOCX/TXT không giả lập số trang in; XLSX ghi tên sheet.
-- Giao diện tiếng Việt: tìm tên/nội dung/danh mục, lọc định dạng/ngày/người tải, metadata, phiên bản, sửa OCR, duyệt/loại bỏ.
-- Quyền đọc theo user/group; chủ sở hữu quản lý. Superuser không vượt ACL module mới. Download xác thực; không phục vụ trực tiếp thư mục tệp. Audit các thao tác tài liệu.
-- Command đồng bộ thư mục cấu hình, preview mặc định, không quét đệ quy, không theo symlink ra ngoài; thay đổi tạo phiên bản mới, không sửa/xóa nguồn. Chưa có scheduler.
-- Chat web không được cấp công cụ legacy đọc file/task/memory chung. CLI giữ hành vi một người dùng tin cậy.
-- Bỏ mật khẩu PostgreSQL hardcode. Git bỏ qua tài liệu riêng, backup, log và cấu hình bí mật.
+## Kiểm chứng
 
-## Kiểm thử
+Chạy trong venv Python 3.12.8, Django 5.2.18, PostgreSQL 17.11:
 
-Từ thư mục chứa manage.py:
+- `manage.py test dashboard documents --settings=webconfig.test_settings`: **44/44 PASS** trên SQLite, gồm IDOR, superuser, API, MFA, session revoke, CSRF, XSS, legacy preview/release, limits và Documents. 5 test PostgreSQL được skip đúng vì backend là SQLite.
+- `scripts/verify_postgres_isolation.py`: **44/44 PASS** trên PostgreSQL cluster tạm loopback, tạo role runtime không bypass RLS; bao gồm query ORM và SQL thô, default-deny, write check, không đổi actor, connection reuse giữa tài khoản, không sửa policy/đọc quarantine. Database ứng dụng thật không bị kết nối/ghi.
+- `manage.py makemigrations --check --dry-run --settings=webconfig.test_settings`: không thiếu migration.
+- Backup mã trước thay đổi được giữ trong `backups/`; đây không phải backup PostgreSQL hay tài liệu người dùng.
+
+## Chưa nghiệm thu; chưa phục vụ LAN production
+
+- **Không chạy migration lên database thật.** Mật khẩu truy dụng production/role tách owner-runtime, lịch bảo trì và backup/restore đã kiểm chứng chưa có. Chạy migrations chỉ sau khi DBA hoàn thành các bước trong [LAN_DEPLOYMENT](../docs/LAN_DEPLOYMENT.md).
+- Chưa bật Waitress như Windows service/reverse proxy HTTPS, chưa cài certificate, chỉnh Windows Firewall, xác minh host/CSRF từ máy trạm hay diễn tập thu hồi account.
+- Chưa có benchmark 20–30 browser session hoặc 1/2/5 chat AI đồng thời. Kích thước bảng, tần suất OCR, prompt/context và model quyết định cấu hình; đề xuất 8 nhân/16 luồng, RAM 64 GB, NVMe 1 TB cho server ban đầu. Đây là mức mua sắm/kiểm thử, không phải SLA.
+- Ollama loopback không phản hồi tại thời điểm audit; không xác nhận model đang chạy hay chất lượng trả lời. Tesseract không tìm thấy; OCR integration tests dùng mock, chưa nghiệm thu tiếng Việt thật. Không có pgvector/RAG/citation/retrieval.
+- Chỉ dashboard personal tables có database RLS; Documents mới hiện được cách ly bằng ACL/service/query tests ở ứng dụng, chưa có RLS tương đương trên Document/Version/Page/Permission. Trước khi cấp tài khoản DB để chạy truy vấn SQL không tin cậy hoặc worker độc lập cần thiết kế/thử RLS cho nhóm bảng Documents; runtime web không cung cấp SQL tùy ý.
+- Parser/OCR và ingest chạy đồng bộ HTTP; chưa có queue, process/container sandbox, antivirus, per-user quota, circuit breaker hay tải kiểm soát cho inference. Không mở rộng pilot khi queue/latency/RAM chưa được đo.
+- Chưa có rotate dependency có lock/hash/wheelhouse, SIEM, log rotation/retention, high availability, DR site hay kiểm tra outage/restart/offline. `check_runtime_security` chỉ là preflight DB, không thay kiểm toán production.
+- Máy audit (i7-2760QM, RAM 16 GB với ~3.8 GB trống, HDD, 10.4 GB trống, Quadro 1000M 2 GB, Windows 10 Pro) **không đạt** cấu hình máy chủ. Windows 10 Home/Pro đã hết hỗ trợ 14/10/2025.
+
+## Lệnh kiểm thử lại
 
 ```powershell
-..\venv\Scripts\python.exe manage.py check
+cd E:\Project\personal_work_agent\personal_work_agent
+..\venv\Scripts\python.exe manage.py test dashboard documents --settings=webconfig.test_settings
 ..\venv\Scripts\python.exe manage.py makemigrations --check --dry-run --settings=webconfig.test_settings
-..\venv\Scripts\python.exe manage.py test --settings=webconfig.test_settings
 ```
 
-Kết quả: system check đạt, không thiếu migration, **16 tests đạt** trên SQLite trong bộ nhớ và tệp tạm. Có parser thật, trùng/size/định dạng lỗi, phiên bản, review, cách ly tài khoản/superuser, nhóm, thu hồi, download ẩn danh, CSRF, đồng bộ và bộ lọc. Fixtures chỉ là dữ liệu kiểm thử. Chưa xác minh PostgreSQL/concurrency thực tế.
+PostgreSQL acceptance suite phải chạy trên một cluster disposable theo `scripts/verify_postgres_isolation.py`; không trỏ runner đó vào database thật. Để xem quyền/owner/RLS của cấu hình triển khai sau khi migrate, kết nối bằng `agent_runtime` rồi chạy:
 
-## Đã viết nhưng chưa nghiệm thu
-
-OCR ảnh/PDF scan dùng Pillow, pytesseract, Tesseract `vie+eng`, pypdfium2; có grayscale, EXIF orientation, autocontrast, timeout OCR và trạng thái lỗi. Đã cài thư viện Python. Test OCR **mock kết quả nhận dạng**: chỉ chứng minh luồng xử lý/render/lưu trang, không chứng minh chất lượng tiếng Việt. Chưa có deskew/khử nhiễu chuyên sâu.
-
-Chưa tìm thấy Tesseract trong PATH hoặc vị trí mặc định. Cần bộ cài offline tin cậy cùng `vie.traineddata`, `eng.traineddata`, hoặc đường dẫn tới bản đã cài, và scan thực tế được phép dùng để nghiệm thu.
-
-PostgreSQL trả `fe_sendauth: no password supplied`. Cần cấu hình `PGPASSWORD` qua môi trường hoặc `.env` local, không gửi mật khẩu vào hội thoại. Chưa chạy migrate database thật vì thiếu xác thực và backup đã xác minh.
-
-Ollama local inventory có `qwen3:4b`, `qwen2.5:1.5b`, `nomic-embed-text:latest`. Chưa đo chất lượng embedding/hỏi đáp. Lệnh inventory kích hoạt ứng dụng Ollama, log có updater; chưa xác minh offline hoặc outbound.
-
-## Schema và migration
-
-[Models](documents/models.py): `Document` giữ metadata; `DocumentVersion` giữ bản gốc/hash/type/size/trạng thái riêng từng phiên bản; `DocumentPage` giữ nội dung OCR để review trước chunking; `DocumentPermission` giữ quyền đọc; `DocumentAuditLog` giữ audit; `DocumentImport` ánh xạ nguồn đồng bộ. Chunk/embedding để Phase 2. Chưa có đầy đủ vai trò Document Manager và phân loại bí mật.
-
-[0001_initial](documents/migrations/0001_initial.py), [0002_documentimport](documents/migrations/0002_documentimport.py) chỉ tạo bảng/constraints, không thay bảng cũ. Đã áp dụng trong DB test, chưa áp dụng DB thật.
-
-Trước migrate thật: sao lưu PostgreSQL bằng `pg_dump -Fc`, kiểm tra archive bằng `pg_restore --list`, thử phục hồi vào DB tách biệt; sao lưu workspace cũ và private_documents; xem `manage.py migrate --plan`, sau đó migrate trong cửa sổ bảo trì. Không xóa DB/migration cũ. Phục hồi cần cả DB và tệp cùng thời điểm; quy trình này chưa được thử thực tế.
-
-## Tệp thay đổi
-
-Tạo [documents/](documents/) gồm models/extraction/services/forms/views/urls/templates/migrations/command/tests, [test_settings.py](webconfig/test_settings.py) và báo cáo này.
-
-Sửa [settings.py](webconfig/settings.py), [dashboard/urls.py](dashboard/urls.py), [dashboard/views.py](dashboard/views.py), [template cũ](dashboard/templates/dashboard/documents.html), [agent/core.py](agent/core.py), hai requirements, [.gitignore](../.gitignore), [README](README.md).
-
-## Chạy Windows
-
-1. Dùng venv hiện có. Triển khai offline cần wheelhouse nội bộ; không tự tải model lúc vận hành.
-2. Cấu hình PGDATABASE, PGUSER, PGPASSWORD, PGHOST, PGPORT, DJANGO_SECRET_KEY bên ngoài mã; TESSERACT_CMD trỏ tới executable có vie+eng.
-3. Hoàn thành backup/restore và xem migration plan rồi mới chạy `manage.py migrate`. Dùng tài khoản hiện có.
-4. Phát triển local: `..\venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000`, mở `/documents/`. Không dùng cấu hình này cho production LAN.
-5. Cấu hình DOCUMENT_IMPORT_ROOTS bằng các đường dẫn được duyệt, ngăn cách bằng `;`. Preview: `manage.py sync_documents --root "E:\ApprovedDocuments" --owner ten_tai_khoan`; thêm `--apply` để ghi. Đây là đường dẫn ví dụ, phải cấu hình thực tế; không quét toàn ổ đĩa.
-6. Danh sách cũ ở `/legacy-documents/`, dữ liệu/tệp cũ giữ nguyên. Chưa tự động chuyển; có thể tải lại bản gốc với đúng chủ sở hữu.
-
-## Chưa triển khai và rủi ro
-
-Phase 1 **chưa đạt nghiệm thu**: cần PostgreSQL và OCR tiếng Việt thật. Theo yêu cầu chưa chuyển Phase 2. RAG/chunk/embedding/citation, công cụ AI tài liệu, máy scan trực tiếp, hierarchy thư mục, đầy đủ vai trò và LAN production chưa hoàn thành.
-
-Task/memory và tổng quan cũ vẫn dùng dữ liệu chung; không đưa ứng dụng hiện tại cho nhiều người dùng chưa tin cậy. ACL module mới không chứng minh toàn hệ thống an toàn nhiều người dùng. Chưa có audit đăng nhập/thất bại, antivirus chuyên dụng, parser worker sandbox, timeout toàn job, kiểm thử prompt injection hoặc tải lớn. Kiểm tra định dạng không thay antivirus. Xử lý đồng bộ có thể chậm; tìm nội dung `icontains` chưa có full-text index.
-
-Chưa thay firewall, bind LAN, PostgreSQL listening hoặc cấu hình hệ điều hành. Chưa thử ngắt Internet, restart server, máy trạm, HTTPS, backup/restore thật. Phase 3 chỉ chuẩn bị sau Phase 1–2 đạt nghiệm thu; thay phạm vi mạng cần xác nhận riêng.
-
-Bước tiếp theo: cấu hình PostgreSQL và backup đã xác minh; cài/xác định Tesseract vie+eng; nghiệm thu scan/tài liệu thật, rồi triển khai RAG lọc quyền trước retrieval và citation theo phiên bản/trang.
+```powershell
+..\venv\Scripts\python.exe manage.py check_runtime_security
+```

@@ -12,7 +12,7 @@ def storage_name(instance, filename):
 
 class DocumentQuerySet(models.QuerySet):
     def visible_to(self, user):
-        if not user.is_authenticated:
+        if not user or not user.is_authenticated or not user.is_active:
             return self.none()
         # Staff/superuser status does not override content authorization.
         return self.filter(

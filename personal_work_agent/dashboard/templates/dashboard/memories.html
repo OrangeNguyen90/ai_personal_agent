@@ -1,1 +1,14 @@
-{% extends 'dashboard/base.html' %}{% block content %}<h1>Bộ nhớ cá nhân</h1><div class="card"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="add"><textarea name="content" rows="2" maxlength="2000" required placeholder="Thông tin cần ghi nhớ"></textarea><p><button>Ghi nhớ</button></p></form></div><div class="card"><table><tr><th>Nội dung</th><th>Ngày tạo</th><th></th></tr>{% for m in memories %}<tr><td>{{ m.1 }}</td><td>{{ m.2 }}</td><td><form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="memory_id" value="{{ m.0 }}"><button class="secondary">Xóa</button></form></td></tr>{% empty %}<tr><td colspan="3">Chưa có bộ nhớ.</td></tr>{% endfor %}</table></div>{% endblock %}
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h1>Bộ nhớ cá nhân</h1>
+<div class="card"><p>Bạn kiểm soát thông tin được lưu. Bộ nhớ cá nhân không trở thành dữ liệu học dùng chung.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle">
+{% if memory_enabled %}<input type="hidden" name="enabled" value="0"><button>Tắt ghi nhớ</button>{% else %}<input type="hidden" name="enabled" value="1"><button>Bật ghi nhớ</button>{% endif %}
+</form><p>Tắt ghi nhớ sẽ ngừng lưu và không cung cấp bộ nhớ cho trợ lý; thông tin đã lưu vẫn có thể xem và xóa tại đây.</p></div>
+{% if memory_enabled %}<div class="card"><form method="post">{% csrf_token %}{% if editing_id %}<input type="hidden" name="action" value="edit"><input type="hidden" name="memory_id" value="{{ editing_id }}">{% else %}<input type="hidden" name="action" value="add">{% endif %}{{ form.as_p }}<button>Lưu bộ nhớ</button></form></div>{% endif %}
+<div class="card">{% for item in memories %}
+<details><summary>{{ item.content|truncatechars:90 }}</summary><p>{{ item.content }}</p><small>Tạo: {{ item.created_at }} · Hết hạn: {{ item.expires_at|default_if_none:'Không có' }}</small>
+{% if memory_enabled %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="edit"><input type="hidden" name="memory_id" value="{{ item.pk }}"><label>Nội dung<textarea name="content" rows="3" maxlength="2000" required>{{ item.content }}</textarea></label><label>Hết hạn<input type="datetime-local" name="expires_at" value="{{ item.expires_at|date:'Y-m-d\TH:i' }}"></label><button>Lưu</button></form>{% endif %}
+<details><summary>Xóa bộ nhớ</summary><form method="post">{% csrf_token %}<input type="hidden" name="memory_id" value="{{ item.pk }}"><p>Xóa vĩnh viễn thông tin này?</p><button name="action" value="delete">Xác nhận xóa</button></form></details>
+</details><hr>{% empty %}<p>Chưa có thông tin được lưu.</p>{% endfor %}</div>
+{% endblock %}

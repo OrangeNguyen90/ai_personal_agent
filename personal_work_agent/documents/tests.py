@@ -91,7 +91,10 @@ class DocumentsTests(TestCase):
         self.assertEqual(self.client.get(detail).status_code, 200)
         response = self.client.get(download)
         self.assertEqual(b''.join(response.streaming_content), b'Internal policy')
-        response.close()
+        # Django's test client closes the streaming iterator on exhaustion.
+        # Closing it twice fires request_finished outside the test wrapper and
+        # closes PostgreSQL's connection inside TestCase's transaction.
+        self.assertTrue(response.closed)
         self.assertEqual(self.client.post(detail, {'action': 'approve', 'version': version.pk}).status_code, 404)
         permission.delete()
         self.assertEqual(self.client.get(download).status_code, 404)

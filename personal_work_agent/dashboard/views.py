@@ -1,81 +1,137 @@
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.shortcuts import render, redirect
-from django.views.decorators.http import require_http_methods
+from django.core.exceptions import ValidationError
+from django.shortcuts import render, redirect, get_object_or_404
+from django.views.decorators.http import require_http_methods, require_GET
+
 from agent.core import PersonalAgent
-from memory.store import initialize, connect, add_task, complete_task, remember
-from .models import ChatMessage, UploadedDocument
+from .models import ChatMessage, UploadedDocument, Task, UserMemory, UserPreference
+from .personal_forms import TaskForm, MemoryForm
+from . import services
 from documents.models import Document
+from .db_context import actor_context
+
 
 @login_required
+@require_GET
 def home(request):
-    initialize()
-    with connect() as db:
-        total = db.execute('SELECT COUNT(*) FROM tasks').fetchone()[0]
-        pending = db.execute("SELECT COUNT(*) FROM tasks WHERE status='todo'").fetchone()[0]
-        mem = db.execute('SELECT COUNT(*) FROM memories').fetchone()[0]
-    return render(request,'dashboard/home.html',{'total':total,'pending':pending,'memory_count':mem,'documents_count':Document.objects.visible_to(request.user).count()})
+    with actor_context(request.user):
+        tasks = Task.objects.for_user(request.user)
+        context = {
+            'total': tasks.count(), 'pending': tasks.filter(status='todo').count(),
+            'memory_count': UserMemory.objects.for_user(request.user).count(),
+            'documents_count': Document.objects.visible_to(request.user).count(),
+        }
+    return render(request, 'dashboard/home.html', context)
+
 
 @login_required
-@require_http_methods(['GET','POST'])
+@require_http_methods(['GET', 'POST'])
 def chat(request):
     if request.method == 'POST':
-        question = request.POST.get('question','').strip()[:4000]
+        question = request.POST.get('question', '').strip()[:4000]
         if question:
-            history = list(ChatMessage.objects.filter(user=request.user).order_by('-id')[:20])[::-1]
+            with actor_context(request.user):
+                history = list(ChatMessage.objects.filter(user=request.user).order_by('-id')[:20])[::-1]
             agent = PersonalAgent(user=request.user)
-            agent.messages.extend({'role':m.role,'content':m.content} for m in history)
+            agent.messages.extend({'role': m.role, 'content': m.content} for m in history)
             try:
                 answer = agent.chat(question)
-            except Exception as exc:
-                answer = 'Không thể kết nối Ollama hoặc xử lý yêu cầu. Hãy kiểm tra ollama list, model và dịch vụ Ollama.'
-            ChatMessage.objects.create(user=request.user,role='user',content=question)
-            ChatMessage.objects.create(user=request.user,role='assistant',content=answer)
+            except Exception:
+                answer = 'Trợ lý AI hiện chưa sẵn sàng. Vui lòng thử lại sau hoặc báo quản trị viên.'
+            with actor_context(request.user):
+                ChatMessage.objects.create(user=request.user, role='user', content=question)
+                ChatMessage.objects.create(user=request.user, role='assistant', content=answer)
         return redirect('chat')
-    history = ChatMessage.objects.filter(user=request.user).order_by('-id')[:50]
-    return render(request,'dashboard/chat.html',{'history':list(history)[::-1]})
+    with actor_context(request.user):
+        history = list(ChatMessage.objects.filter(user=request.user).order_by('-id')[:50])[::-1]
+    return render(request, 'dashboard/chat.html', {'history': history})
+
+
+def positive_id(value):
+    from django.http import Http404
+    try:
+        result = int(value)
+        if result <= 0:
+            raise ValueError
+        return result
+    except (TypeError, ValueError):
+        raise Http404 from None
+
 
 @login_required
-@require_http_methods(['GET','POST'])
+@require_http_methods(['GET', 'POST'])
 def tasks(request):
-    initialize()
+    form = TaskForm(initial={'status': 'todo'})
+    editing_id = None
     if request.method == 'POST':
-        action=request.POST.get('action')
-        if action=='add':
-            title=request.POST.get('title','').strip()[:250]
-            if title: add_task(title)
-        elif action=='complete':
-            try: complete_task(int(request.POST.get('task_id','')))
-            except (TypeError,ValueError): messages.error(request,'ID không hợp lệ')
-        return redirect('tasks')
-    with connect() as db:
-        rows=db.execute('SELECT id,title,status,created FROM tasks ORDER BY id DESC LIMIT 200').fetchall()
-    return render(request,'dashboard/tasks.html',{'tasks':rows})
+        action = request.POST.get('action')
+        task_id = positive_id(request.POST.get('task_id')) if action in {'edit', 'complete', 'delete'} else None
+        if task_id:
+            with actor_context(request.user):
+                get_object_or_404(Task.objects.for_user(request.user), pk=task_id)
+        if action in {'add', 'edit'}:
+            data = request.POST.copy()
+            data.setdefault('status', 'todo')
+            form = TaskForm(data)
+            editing_id = task_id
+            if form.is_valid():
+                services.save_task(request.user, task_id=task_id, **form.cleaned_data)
+                return redirect('tasks')
+        elif action == 'complete':
+            services.complete_task(request.user, task_id)
+            return redirect('tasks')
+        elif action == 'delete':
+            services.delete_task(request.user, task_id)
+            return redirect('tasks')
+    with actor_context(request.user):
+        user_tasks = list(Task.objects.for_user(request.user)[:200])
+    return render(request, 'dashboard/tasks.html', {
+        'tasks': user_tasks, 'form': form, 'editing_id': editing_id,
+    })
+
 
 @login_required
-@require_http_methods(['GET','POST'])
+@require_http_methods(['GET', 'POST'])
 def documents(request):
-    # Retain old metadata/files read-only until an explicit import is performed.
     if request.method == 'POST':
         return redirect('documents')
-    docs=UploadedDocument.objects.filter(user=request.user)
-    return render(request,'dashboard/documents.html',{'documents':docs})
+    with actor_context(request.user):
+        user_documents = list(UploadedDocument.objects.filter(user=request.user))
+    return render(request, 'dashboard/documents.html', {'documents': user_documents})
+
 
 @login_required
-@require_http_methods(['GET','POST'])
+@require_http_methods(['GET', 'POST'])
 def memories(request):
-    initialize()
-    if request.method=='POST':
-        action=request.POST.get('action')
-        if action=='add':
-            content=request.POST.get('content','').strip()[:2000]
-            if content: remember(content)
-        elif action=='delete':
-            try:
-                item_id=int(request.POST.get('memory_id',''))
-                with connect() as db: db.execute('DELETE FROM memories WHERE id=?',(item_id,))
-            except (TypeError,ValueError): messages.error(request,'ID không hợp lệ')
-        return redirect('memories')
-    with connect() as db:
-        rows=db.execute('SELECT id,content,created FROM memories ORDER BY id DESC LIMIT 200').fetchall()
-    return render(request,'dashboard/memories.html',{'memories':rows})
+    form = MemoryForm()
+    editing_id = None
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'toggle':
+            services.set_memory_enabled(request.user, request.POST.get('enabled') == '1')
+            return redirect('memories')
+        memory_id = positive_id(request.POST.get('memory_id')) if action in {'edit', 'delete'} else None
+        if memory_id:
+            with actor_context(request.user):
+                get_object_or_404(UserMemory.objects.for_user(request.user), pk=memory_id)
+        if action in {'add', 'edit'}:
+            form = MemoryForm(request.POST)
+            editing_id = memory_id
+            if form.is_valid():
+                try:
+                    services.save_memory(request.user, memory_id=memory_id, **form.cleaned_data)
+                except ValidationError as exc:
+                    form.add_error(None, exc)
+                else:
+                    return redirect('memories')
+        elif action == 'delete':
+            services.delete_memory(request.user, memory_id)
+            return redirect('memories')
+    with actor_context(request.user):
+        preference, _ = UserPreference.objects.get_or_create(owner=request.user)
+        user_memories = list(UserMemory.objects.for_user(request.user)[:200])
+    return render(request, 'dashboard/memories.html', {
+        'memories': user_memories,
+        'form': form, 'memory_enabled': preference.memory_enabled, 'editing_id': editing_id,
+    })

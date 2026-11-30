@@ -1,1 +1,16 @@
-{% extends 'dashboard/base.html' %}{% block content %}<h1>Quản lý công việc</h1><div class="card"><form method="post" class="flex">{% csrf_token %}<input type="hidden" name="action" value="add"><input name="title" maxlength="250" required placeholder="Tên công việc mới"><button>Thêm</button></form></div><div class="card"><table><tr><th>ID</th><th>Công việc</th><th>Trạng thái</th><th></th></tr>{% for t in tasks %}<tr><td>{{ t.0 }}</td><td>{{ t.1 }}</td><td>{{ t.2 }}</td><td>{% if t.2 != 'done' %}<form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="complete"><input type="hidden" name="task_id" value="{{ t.0 }}"><button>Hoàn thành</button></form>{% endif %}</td></tr>{% empty %}<tr><td colspan="4">Chưa có công việc.</td></tr>{% endfor %}</table></div>{% endblock %}
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h1>Công việc cá nhân</h1>
+<div class="card"><form method="post">{% csrf_token %}
+{% if editing_id %}<input type="hidden" name="action" value="edit"><input type="hidden" name="task_id" value="{{ editing_id }}">{% else %}<input type="hidden" name="action" value="add">{% endif %}{{ form.as_p }}<button>{% if editing_id %}Lưu chỉnh sửa{% else %}Thêm công việc{% endif %}</button>
+</form></div>
+<div class="card">{% for task in tasks %}
+<details><summary>{{ task.title }} — {{ task.get_status_display }}</summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="edit"><input type="hidden" name="task_id" value="{{ task.pk }}">
+<label>Tên công việc<input name="title" value="{{ task.title }}" required maxlength="250"></label>
+<label>Trạng thái<select name="status"><option value="todo" {% if task.status == 'todo' %}selected{% endif %}>Chưa xong</option><option value="done" {% if task.status == 'done' %}selected{% endif %}>Đã xong</option></select></label>
+<label>Hạn hoàn thành<input type="datetime-local" name="due_at" value="{{ task.due_at|date:'Y-m-d\TH:i' }}"></label><button>Lưu thay đổi</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="task_id" value="{{ task.pk }}"><p><button name="action" value="complete">Đánh dấu hoàn thành</button></p></form>
+<details><summary>Xóa công việc</summary><form method="post">{% csrf_token %}<input type="hidden" name="task_id" value="{{ task.pk }}"><p>Xóa vĩnh viễn công việc này?</p><button name="action" value="delete">Xác nhận xóa</button></form></details>
+</details><hr>{% empty %}<p>Chưa có công việc. Hãy thêm công việc đầu tiên ở trên.</p>{% endfor %}</div>
+{% endblock %}

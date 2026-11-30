@@ -1,9 +1,6 @@
-from django.contrib.auth import get_user_model
+from django.contrib import admin
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
-from django.urls import reverse
-
-from dashboard.models import ChatMessage
 from documents.forms import UploadForm
 
 
@@ -25,14 +22,8 @@ class SecurityRegressionTests(TestCase):
         files = MultiValueDict({'files': [SimpleUploadedFile('a.txt', b'abc')]})
         self.assertFalse(UploadForm(data={}, files=files).is_valid())
 
-    def test_admin_does_not_bypass_chat_ownership(self):
-        users = get_user_model()
-        a = users.objects.create_user('private-owner')
-        admin = users.objects.create_superuser('infra-admin', password='test-only-password')
-        ChatMessage.objects.create(user=a, role='user', content='private-message-marker')
-        self.client.force_login(admin)
-        response = self.client.get(reverse('admin:dashboard_chatmessage_changelist'))
-        self.assertEqual(response.status_code, 200)
-        self.assertNotIn('private-message-marker', response.content.decode())
-        self.assertEqual(response.context['cl'].result_count, 0)
+    def test_admin_does_not_expose_personal_chat_or_upload_tables(self):
+        from dashboard.models import ChatMessage, UploadedDocument
+        self.assertFalse(admin.site.is_registered(ChatMessage))
+        self.assertFalse(admin.site.is_registered(UploadedDocument))
 

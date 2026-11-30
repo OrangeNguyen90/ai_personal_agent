@@ -5,7 +5,7 @@
 ## Bằng chứng môi trường
 
 - Git baseline: `553d16b`. Có 3 thay đổi chưa commit: README, documents/forms.py, template danh sách tài liệu; giữ nguyên ý định thay đổi.
-- Snapshot mã nguồn trước sửa: `backups/before-phase1-20261130/source.zip` (bị Git ignore), SHA-256 `9D30E1C1EC8DC7E8EEBB372D738E75866D22A3E33D43EE7FFE39B2E13D523F60`. Đây là backup source, **không phải backup database**. Không chạy migration trên database đang dùng.
+- Snapshot mã nguồn trước sửa: `backups/before-phase1-20261130/source-with-paths.zip` (bị Git ignore), SHA-256 `abcb439f0784dc12eaa553ea7d39eebde1db178202d8411969be8cbf24d6b811`. Đây là backup source, **không phải backup database**. Không chạy migration trên database đang dùng.
 - Python venv 3.12.8; Django 5.2.18; PostgreSQL server/binary 17.11. Kết nối database chỉ đọc metadata thành công; role hiện tại không superuser, BYPASSRLS hoặc CREATEDB. Chưa chứng minh tách role sở hữu bảng/runtime.
 - pgvector không có trong `pg_available_extensions`. Không có RAG, vector index hay endpoint retrieval để nghiệm thu.
 - Ollama Python client 0.6.3. GET loopback `/api/version`, `/api/tags` thất bại URLError tại thời điểm audit; chưa kết luận server version/model đang phục vụ. Không tự bật app hoặc tải model.
